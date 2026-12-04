@@ -9,6 +9,7 @@ class WebViewController: NSViewController {
     var onResizeBegin: (() -> Void)?
     var onResize: ((NSSize) -> Void)?
     var onResizeEnd: ((NSSize) -> Void)?
+    private(set) var minimumContentSize = NSSize(width: 320, height: 240)
 
     init(configurationManager: ConfigurationManager) {
         self.configurationManager = configurationManager
@@ -43,6 +44,7 @@ class WebViewController: NSViewController {
             resizeGrip.heightAnchor.constraint(equalToConstant: 14)
         ])
         resizeGrip.currentSize = { [weak self] in self?.view.frame.size ?? .zero }
+        resizeGrip.minimumSize = { [weak self] in self?.minimumContentSize ?? .zero }
         resizeGrip.onBegin = { [weak self] in self?.onResizeBegin?() }
         resizeGrip.onResize = { [weak self] size in self?.onResize?(size) }
         resizeGrip.onEnd = { [weak self] size in self?.onResizeEnd?(size) }
@@ -121,6 +123,9 @@ class WebViewController: NSViewController {
         // Calculate button widths
         let availableWidth = view.frame.width - (buttonSpacing * 4) - configButtonWidth - buttonSpacing
         let buttonWidth = min(150, availableWidth / CGFloat(configurationManager.webpages.count))
+        // Radio buttons have fixed widths, so narrower than this the last one runs under the gear button.
+        minimumContentSize.width = buttonSpacing + (buttonWidth + buttonSpacing) * CGFloat(configurationManager.webpages.count)
+            + configButtonWidth + buttonSpacing + 14
         
         // Create radio buttons
         for (index, webpage) in configurationManager.webpages.enumerated() {
@@ -883,6 +888,7 @@ extension WebViewController: WKUIDelegate {
 }
 final class ResizeGripView: NSView {
     var currentSize: (() -> NSSize)?
+    var minimumSize: (() -> NSSize)?
     var onBegin: (() -> Void)?
     var onResize: ((NSSize) -> Void)?
     var onEnd: ((NSSize) -> Void)?
@@ -925,8 +931,9 @@ final class ResizeGripView: NSView {
         // The popover stays centered under the menu bar icon, so width grows on both sides.
         let width = startSize.width + (point.x - startPoint.x) * 2
         let height = startSize.height + (startPoint.y - point.y)
-        lastSize = NSSize(width: min(max(width, 320), maxSize.width),
-                          height: min(max(height, 240), maxSize.height - 20))
+        let minSize = minimumSize?() ?? .zero
+        lastSize = NSSize(width: min(max(width, minSize.width), maxSize.width),
+                          height: min(max(height, minSize.height), maxSize.height - 20))
         onResize?(lastSize)
     }
 

@@ -166,7 +166,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = webViewController
         popover.behavior = .transient
         let savedSize = UserDefaults.standard.string(forKey: popoverSizeKey).map(NSSizeFromString)
-        popover.contentSize = savedSize.flatMap { $0.width > 0 ? $0 : nil } ?? NSSize(width: 600, height: 880)
+        _ = webViewController.view
+        let minSize = webViewController.minimumContentSize
+        popover.contentSize = savedSize.flatMap { $0.width > 0 ? $0 : nil }
+            .map { NSSize(width: max($0.width, minSize.width), height: max($0.height, minSize.height)) }
+            ?? NSSize(width: 600, height: 880)
 
         webViewController.onResizeBegin = { [weak self] in self?.popover.animates = false }
         webViewController.onResize = { [weak self] size in self?.popover.contentSize = size }
