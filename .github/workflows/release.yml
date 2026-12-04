@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+    # 앱에 영향 있는 파일 변경 시에만 실행
+    paths:
+      - '**.swift'
+      - 'Info.plist'
+      - 'montag.entitlements'
+      - 'montag.xcodeproj/**'
+      - 'Assets.xcassets/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 릴리즈 동시 생성 방지
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      # 프로젝트 MARKETING_VERSION + 실행 번호로 버전 지정 (Info.plist보다 빌드 설정이 우선)
+      - name: Set version
+        id: version
+        run: |
+          base=$(xcodebuild -project montag.xcodeproj -scheme montag -configuration Release -showBuildSettings 2>/dev/null \
+            | awk -F' = ' '/ MARKETING_VERSION = /{print $2; exit}')
+          echo "version=${base}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      # 인증서 없이 ad-hoc 서명, Apple Silicon + Intel 유니버설 빌드
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          xcodebuild -project montag.xcodeproj -scheme montag -configuration Release \
+            -derivedDataPath build \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            build
+
+      - name: Package
+        run: ditto -c -k --keepParent build/Build/Products/Release/montag.app montag.zip
+
+      # 재실행으로 태그가 이미 있으면 파일만 교체
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" montag.zip --clobber
+          else
+            gh release create "$TAG" montag.zip --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi

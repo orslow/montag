@@ -17,7 +17,16 @@ Montag is a simple, lightweight macOS menu bar application for quick access to y
 
 ## Installation
 
-Build from source:
+### Download
+
+Download [montag.zip](https://github.com/orslow/montag/releases/latest/download/montag.zip) from the [latest release](https://github.com/orslow/montag/releases/latest), unzip it and move `montag.app` to `/Applications`. A new release is published automatically whenever the app changes on `master`.
+
+The app is not notarized, so macOS blocks the first launch. To allow it, either:
+
+- open System Settings > Privacy & Security and click "Open Anyway", or
+- run `xattr -dr com.apple.quarantine /Applications/montag.app`
+
+### Build from source
 
 ```bash
 git clone https://github.com/orslow/montag.git

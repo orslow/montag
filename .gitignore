@@ -113,3 +113,6 @@ Network Trash Folder
 Temporary Items
 .apdisk
 **/.claude/settings.local.json
+
+# 로컬 빌드 산출물 (배포용 앱은 CI에서 빌드)
+montag.app/
