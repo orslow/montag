@@ -5,7 +5,12 @@ class WebViewController: NSViewController {
     private var webView: WKWebView!
     private var configurationManager: ConfigurationManager
     private var radioButtons: [NSButton] = []
-    
+    private let resizeGrip = ResizeGripView()
+    var onResizeBegin: (() -> Void)?
+    var onResize: ((NSSize) -> Void)?
+    var onResizeEnd: ((NSSize) -> Void)?
+    private(set) var minimumContentSize = NSSize(width: 320, height: 240)
+
     init(configurationManager: ConfigurationManager) {
         self.configurationManager = configurationManager
         super.init(nibName: nil, bundle: nil)
@@ -24,10 +29,27 @@ class WebViewController: NSViewController {
         super.viewDidLoad()
         setupWebView()
         setupRadioButtons()
+        setupResizeGrip()
         loadSelectedWebPage()
         setupShortcuts()
     }
-    
+
+    private func setupResizeGrip() {
+        resizeGrip.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(resizeGrip)
+        NSLayoutConstraint.activate([
+            resizeGrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            resizeGrip.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            resizeGrip.widthAnchor.constraint(equalToConstant: 14),
+            resizeGrip.heightAnchor.constraint(equalToConstant: 14)
+        ])
+        resizeGrip.currentSize = { [weak self] in self?.view.frame.size ?? .zero }
+        resizeGrip.minimumSize = { [weak self] in self?.minimumContentSize ?? .zero }
+        resizeGrip.onBegin = { [weak self] in self?.onResizeBegin?() }
+        resizeGrip.onResize = { [weak self] size in self?.onResize?(size) }
+        resizeGrip.onEnd = { [weak self] size in self?.onResizeEnd?(size) }
+    }
+
     private func setupWebView() {
         let webConfiguration = WKWebViewConfiguration()
         
@@ -101,6 +123,9 @@ class WebViewController: NSViewController {
         // Calculate button widths
         let availableWidth = view.frame.width - (buttonSpacing * 4) - configButtonWidth - buttonSpacing
         let buttonWidth = min(150, availableWidth / CGFloat(configurationManager.webpages.count))
+        // Radio buttons have fixed widths, so narrower than this the last one runs under the gear button.
+        minimumContentSize.width = buttonSpacing + (buttonWidth + buttonSpacing) * CGFloat(configurationManager.webpages.count)
+            + configButtonWidth + buttonSpacing + 14
         
         // Create radio buttons
         for (index, webpage) in configurationManager.webpages.enumerated() {
@@ -135,7 +160,7 @@ class WebViewController: NSViewController {
         
         // Position the config button using constraints
         NSLayoutConstraint.activate([
-            configButton.trailingAnchor.constraint(equalTo: buttonsContainer.trailingAnchor, constant: -buttonSpacing),
+            configButton.trailingAnchor.constraint(equalTo: buttonsContainer.trailingAnchor, constant: -buttonSpacing - 14),
             configButton.centerYAnchor.constraint(equalTo: buttonsContainer.centerYAnchor),
             configButton.widthAnchor.constraint(equalToConstant: configButtonWidth),
             configButton.heightAnchor.constraint(equalToConstant: buttonHeight)
@@ -859,5 +884,60 @@ extension WebViewController: WKUIDelegate {
             webView.load(navigationAction.request)
         }
         return nil
+    }
+}
+final class ResizeGripView: NSView {
+    var currentSize: (() -> NSSize)?
+    var minimumSize: (() -> NSSize)?
+    var onBegin: (() -> Void)?
+    var onResize: ((NSSize) -> Void)?
+    var onEnd: ((NSSize) -> Void)?
+    private var startPoint: NSPoint = .zero
+    private var startSize: NSSize = .zero
+    private var lastSize: NSSize = .zero
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.tertiaryLabelColor.setStroke()
+        let path = NSBezierPath()
+        for offset in stride(from: CGFloat(4), through: 12, by: 4) {
+            path.move(to: NSPoint(x: bounds.maxX - offset, y: 2))
+            path.line(to: NSPoint(x: bounds.maxX - 2, y: offset))
+        }
+        path.lineWidth = 1
+        path.stroke()
+    }
+
+    override func resetCursorRects() {
+        // frameResize needs the macOS 15 SDK (Xcode 16); older toolchains fall back to crosshair.
+        #if compiler(>=6.0)
+        if #available(macOS 15.0, *) {
+            addCursorRect(bounds, cursor: .frameResize(position: .bottomRight, directions: .all))
+            return
+        }
+        #endif
+        addCursorRect(bounds, cursor: .crosshair)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        startPoint = NSEvent.mouseLocation
+        startSize = currentSize?() ?? .zero
+        lastSize = startSize
+        onBegin?()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = NSEvent.mouseLocation
+        let maxSize = window?.screen?.visibleFrame.size ?? NSSize(width: 4000, height: 4000)
+        // The popover stays centered under the menu bar icon, so width grows on both sides.
+        let width = startSize.width + (point.x - startPoint.x) * 2
+        let height = startSize.height + (startPoint.y - point.y)
+        let minSize = minimumSize?() ?? .zero
+        lastSize = NSSize(width: min(max(width, minSize.width), maxSize.width),
+                          height: min(max(height, minSize.height), maxSize.height - 20))
+        onResize?(lastSize)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onEnd?(lastSize)
     }
 }

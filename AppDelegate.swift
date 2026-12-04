@@ -165,8 +165,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         webViewController = WebViewController(configurationManager: configurationManager)
         popover.contentViewController = webViewController
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 600, height: 880)
+        let savedSize = UserDefaults.standard.string(forKey: popoverSizeKey).map(NSSizeFromString)
+        _ = webViewController.view
+        let minSize = webViewController.minimumContentSize
+        popover.contentSize = savedSize.flatMap { $0.width > 0 ? $0 : nil }
+            .map { NSSize(width: max($0.width, minSize.width), height: max($0.height, minSize.height)) }
+            ?? NSSize(width: 600, height: 880)
+
+        webViewController.onResizeBegin = { [weak self] in self?.popover.animates = false }
+        webViewController.onResize = { [weak self] size in self?.popover.contentSize = size }
+        webViewController.onResizeEnd = { [weak self] size in
+            self?.popover.animates = true
+            UserDefaults.standard.set(NSStringFromSize(size), forKey: self?.popoverSizeKey ?? "")
+        }
     }
+
+    private let popoverSizeKey = "MontagPopoverSize"
     
     @objc func togglePopover() {
         if let button = statusBarItem.button {
