@@ -131,28 +131,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 
                 button.image = resizedImage
             } else {
-                // Fallback to loading directly from the file if asset catalog fails
-                let directPath = "/Users/jueon/Documents/git/montag/simple_book.png"
-                if let image = NSImage(contentsOfFile: directPath) {
-                    // Resize for menu bar (standard size)
-                    let resizedImage = NSImage(size: NSSize(width: 16, height: 16))
-                    resizedImage.lockFocus()
-                    
-                    // Draw the original image in the resized context
-                    image.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16),
-                              from: NSRect(x: 0, y: 0, width: image.size.width, height: image.size.height),
-                              operation: .sourceOver,
-                              fraction: 1.0)
-                    resizedImage.unlockFocus()
-                    
-                    // Set as template image (automatically adapts to dark/light mode)
-                    resizedImage.isTemplate = true
-                    
-                    button.image = resizedImage
-                } else {
-                    // Fallback to text if all image loading attempts fail
-                    button.title = "L"
-                }
+                // Fallback to text if the asset catalog image is missing
+                button.title = "L"
             }
             
             button.action = #selector(togglePopover)

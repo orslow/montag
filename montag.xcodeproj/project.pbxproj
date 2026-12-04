@@ -14,6 +14,7 @@
 		8A01A9FD2A1234567890ABD1 /* PreferencesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A01A9FC2A1234567890ABD1 /* PreferencesViewController.swift */; };
 		8A01A9FF2A1234567890ABD2 /* Main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A01A9FE2A1234567890ABD2 /* Main.swift */; };
 		8A01AA012A1234567890ABD3 /* MenuManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A01AA002A1234567890ABD3 /* MenuManager.swift */; };
+		8A01AA0A2A1234567890ABDA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8A01AA092A1234567890ABDA /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +28,7 @@
 		8A01A9FE2A1234567890ABD2 /* Main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Main.swift; sourceTree = "<group>"; };
 		8A01AA002A1234567890ABD3 /* MenuManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuManager.swift; sourceTree = "<group>"; };
 		8A01AA022A1234567890ABD4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		8A01AA092A1234567890ABDA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -68,6 +70,7 @@
 				8A01A9FE2A1234567890ABD2 /* Main.swift */,
 				8A01AA002A1234567890ABD3 /* MenuManager.swift */,
 				8A01AA022A1234567890ABD4 /* Info.plist */,
+				8A01AA092A1234567890ABDA /* Assets.xcassets */,
 			);
 			name = montag;
 			sourceTree = "<group>";
@@ -130,6 +133,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8A01AA0A2A1234567890ABDA /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
