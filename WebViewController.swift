@@ -2,10 +2,18 @@ import Cocoa
 @preconcurrency import WebKit
 
 class WebViewController: NSViewController {
-    private var webView: WKWebView!
+    private var webViews: [WKWebView] = []
+    private var loadedURLs: [Int: String] = [:]
+    private var currentIndex = 0
+    private let sharedUserContentController = WKUserContentController()
+    private var webView: WKWebView { webViews[currentIndex] }
     private var configurationManager: ConfigurationManager
     private var radioButtons: [NSButton] = []
-    
+    private let resizeGrip = ResizeGripView()
+    var onResizeBegin: (() -> Void)?
+    var onResize: ((NSSize) -> Void)?
+    var onResizeEnd: ((NSSize) -> Void)?
+
     init(configurationManager: ConfigurationManager) {
         self.configurationManager = configurationManager
         super.init(nibName: nil, bundle: nil)
@@ -22,14 +30,43 @@ class WebViewController: NSViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        setupWebView()
+        for index in configurationManager.webpages.indices {
+            setupWebView(index: index)
+        }
         setupRadioButtons()
-        loadSelectedWebPage()
+        setupResizeGrip()
         setupShortcuts()
+        loadSelectedWebPage()
     }
-    
-    private func setupWebView() {
+
+    // Each page gets its own cookie/storage jar so the same site can be logged in with different accounts.
+    private func dataStore(for index: Int) -> WKWebsiteDataStore {
+        if #available(macOS 14.0, *),
+           let identifier = UUID(uuidString: String(format: "6D6F6E74-6167-0000-0000-%012d", index + 1)) {
+            return WKWebsiteDataStore(forIdentifier: identifier)
+        }
+        return index == 0 ? .default() : .nonPersistent()
+    }
+
+    private func setupResizeGrip() {
+        resizeGrip.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(resizeGrip)
+        NSLayoutConstraint.activate([
+            resizeGrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            resizeGrip.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            resizeGrip.widthAnchor.constraint(equalToConstant: 14),
+            resizeGrip.heightAnchor.constraint(equalToConstant: 14)
+        ])
+        resizeGrip.currentSize = { [weak self] in self?.view.frame.size ?? .zero }
+        resizeGrip.onBegin = { [weak self] in self?.onResizeBegin?() }
+        resizeGrip.onResize = { [weak self] size in self?.onResize?(size) }
+        resizeGrip.onEnd = { [weak self] size in self?.onResizeEnd?(size) }
+    }
+
+    private func setupWebView(index: Int) {
         let webConfiguration = WKWebViewConfiguration()
+        webConfiguration.websiteDataStore = dataStore(for: index)
+        webConfiguration.userContentController = sharedUserContentController
         
         // Configure web view preferences for better user experience
         let preferences = WKWebpagePreferences()
@@ -47,7 +84,9 @@ class WebViewController: NSViewController {
         webConfiguration.applicationNameForUserAgent = "Montag/1.0 \(defaultUserAgent)"
         
         // Create the web view with auto-resizing
-        webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        let webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        webView.isHidden = index != 0
+        webViews.append(webView)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -135,7 +174,7 @@ class WebViewController: NSViewController {
         
         // Position the config button using constraints
         NSLayoutConstraint.activate([
-            configButton.trailingAnchor.constraint(equalTo: buttonsContainer.trailingAnchor, constant: -buttonSpacing),
+            configButton.trailingAnchor.constraint(equalTo: buttonsContainer.trailingAnchor, constant: -buttonSpacing - 14),
             configButton.centerYAnchor.constraint(equalTo: buttonsContainer.centerYAnchor),
             configButton.widthAnchor.constraint(equalToConstant: configButtonWidth),
             configButton.heightAnchor.constraint(equalToConstant: buttonHeight)
@@ -147,12 +186,17 @@ class WebViewController: NSViewController {
         }
         
         // Now that we have the buttons container, we can set the webView constraints
-        NSLayoutConstraint.activate([
-            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.topAnchor.constraint(equalTo: view.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: buttonsContainer.topAnchor)
-        ])
+        for webView in webViews {
+            NSLayoutConstraint.activate([
+                webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                webView.topAnchor.constraint(equalTo: view.topAnchor),
+                webView.bottomAnchor.constraint(equalTo: buttonsContainer.topAnchor)
+            ])
+        }
+        if resizeGrip.superview != nil {
+            view.addSubview(resizeGrip, positioned: .above, relativeTo: nil)
+        }
     }
     
     @objc private func viewDidResize() {
@@ -217,11 +261,18 @@ class WebViewController: NSViewController {
     func loadWebPage(at index: Int) {
         guard index >= 0 && index < configurationManager.webpages.count else { return }
 
-        let webpage = configurationManager.webpages[index]
-        if let url = URL(string: webpage.url) {
-            let request = URLRequest(url: url)
-            webView.load(request)
+        currentIndex = index
+        for (viewIndex, view) in webViews.enumerated() {
+            view.isHidden = viewIndex != index
         }
+
+        // Keep each page's state when switching; reload only when its URL changed in Preferences.
+        let webpage = configurationManager.webpages[index]
+        if loadedURLs[index] != webpage.url, let url = URL(string: webpage.url) {
+            loadedURLs[index] = webpage.url
+            webView.load(URLRequest(url: url))
+        }
+        view.window?.makeFirstResponder(webView)
 
         // Update the radio button states
         for (buttonIndex, button) in radioButtons.enumerated() {
@@ -769,7 +820,7 @@ class WebViewController: NSViewController {
 
 extension WebViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Handle page load completion if needed
+        guard webView === self.webView else { return }
 
         // Get the title of the page if available
         if let title = webView.title, !title.isEmpty {
@@ -859,5 +910,55 @@ extension WebViewController: WKUIDelegate {
             webView.load(navigationAction.request)
         }
         return nil
+    }
+}
+final class ResizeGripView: NSView {
+    var currentSize: (() -> NSSize)?
+    var onBegin: (() -> Void)?
+    var onResize: ((NSSize) -> Void)?
+    var onEnd: ((NSSize) -> Void)?
+    private var startPoint: NSPoint = .zero
+    private var startSize: NSSize = .zero
+    private var lastSize: NSSize = .zero
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.tertiaryLabelColor.setStroke()
+        let path = NSBezierPath()
+        for offset in stride(from: CGFloat(4), through: 12, by: 4) {
+            path.move(to: NSPoint(x: bounds.maxX - offset, y: 2))
+            path.line(to: NSPoint(x: bounds.maxX - 2, y: offset))
+        }
+        path.lineWidth = 1
+        path.stroke()
+    }
+
+    override func resetCursorRects() {
+        if #available(macOS 15.0, *) {
+            addCursorRect(bounds, cursor: .frameResize(position: .bottomRight, directions: .all))
+        } else {
+            addCursorRect(bounds, cursor: .crosshair)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        startPoint = NSEvent.mouseLocation
+        startSize = currentSize?() ?? .zero
+        lastSize = startSize
+        onBegin?()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = NSEvent.mouseLocation
+        let maxSize = window?.screen?.visibleFrame.size ?? NSSize(width: 4000, height: 4000)
+        // The popover stays centered under the menu bar icon, so width grows on both sides.
+        let width = startSize.width + (point.x - startPoint.x) * 2
+        let height = startSize.height + (startPoint.y - point.y)
+        lastSize = NSSize(width: min(max(width, 320), maxSize.width),
+                          height: min(max(height, 240), maxSize.height - 20))
+        onResize?(lastSize)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onEnd?(lastSize)
     }
 }
