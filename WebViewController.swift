@@ -173,9 +173,6 @@ class WebViewController: NSViewController {
             webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.bottomAnchor.constraint(equalTo: buttonsContainer.topAnchor)
         ])
-        if resizeGrip.superview != nil {
-            view.addSubview(resizeGrip, positioned: .above, relativeTo: nil)
-        }
     }
     
     @objc private func viewDidResize() {
@@ -905,11 +902,14 @@ final class ResizeGripView: NSView {
     }
 
     override func resetCursorRects() {
+        // frameResize needs the macOS 15 SDK (Xcode 16); older toolchains fall back to crosshair.
+        #if compiler(>=6.0)
         if #available(macOS 15.0, *) {
             addCursorRect(bounds, cursor: .frameResize(position: .bottomRight, directions: .all))
-        } else {
-            addCursorRect(bounds, cursor: .crosshair)
+            return
         }
+        #endif
+        addCursorRect(bounds, cursor: .crosshair)
     }
 
     override func mouseDown(with event: NSEvent) {
