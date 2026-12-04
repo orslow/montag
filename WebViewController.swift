@@ -2,11 +2,7 @@ import Cocoa
 @preconcurrency import WebKit
 
 class WebViewController: NSViewController {
-    private var webViews: [WKWebView] = []
-    private var loadedURLs: [Int: String] = [:]
-    private var currentIndex = 0
-    private let sharedUserContentController = WKUserContentController()
-    private var webView: WKWebView { webViews[currentIndex] }
+    private var webView: WKWebView!
     private var configurationManager: ConfigurationManager
     private var radioButtons: [NSButton] = []
     private let resizeGrip = ResizeGripView()
@@ -30,22 +26,11 @@ class WebViewController: NSViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        for index in configurationManager.webpages.indices {
-            setupWebView(index: index)
-        }
+        setupWebView()
         setupRadioButtons()
         setupResizeGrip()
-        setupShortcuts()
         loadSelectedWebPage()
-    }
-
-    // Each page gets its own cookie/storage jar so the same site can be logged in with different accounts.
-    private func dataStore(for index: Int) -> WKWebsiteDataStore {
-        if #available(macOS 14.0, *),
-           let identifier = UUID(uuidString: String(format: "6D6F6E74-6167-0000-0000-%012d", index + 1)) {
-            return WKWebsiteDataStore(forIdentifier: identifier)
-        }
-        return index == 0 ? .default() : .nonPersistent()
+        setupShortcuts()
     }
 
     private func setupResizeGrip() {
@@ -63,10 +48,8 @@ class WebViewController: NSViewController {
         resizeGrip.onEnd = { [weak self] size in self?.onResizeEnd?(size) }
     }
 
-    private func setupWebView(index: Int) {
+    private func setupWebView() {
         let webConfiguration = WKWebViewConfiguration()
-        webConfiguration.websiteDataStore = dataStore(for: index)
-        webConfiguration.userContentController = sharedUserContentController
         
         // Configure web view preferences for better user experience
         let preferences = WKWebpagePreferences()
@@ -84,9 +67,7 @@ class WebViewController: NSViewController {
         webConfiguration.applicationNameForUserAgent = "Montag/1.0 \(defaultUserAgent)"
         
         // Create the web view with auto-resizing
-        let webView = WKWebView(frame: .zero, configuration: webConfiguration)
-        webView.isHidden = index != 0
-        webViews.append(webView)
+        webView = WKWebView(frame: .zero, configuration: webConfiguration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -186,14 +167,12 @@ class WebViewController: NSViewController {
         }
         
         // Now that we have the buttons container, we can set the webView constraints
-        for webView in webViews {
-            NSLayoutConstraint.activate([
-                webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                webView.topAnchor.constraint(equalTo: view.topAnchor),
-                webView.bottomAnchor.constraint(equalTo: buttonsContainer.topAnchor)
-            ])
-        }
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: buttonsContainer.topAnchor)
+        ])
         if resizeGrip.superview != nil {
             view.addSubview(resizeGrip, positioned: .above, relativeTo: nil)
         }
@@ -261,18 +240,11 @@ class WebViewController: NSViewController {
     func loadWebPage(at index: Int) {
         guard index >= 0 && index < configurationManager.webpages.count else { return }
 
-        currentIndex = index
-        for (viewIndex, view) in webViews.enumerated() {
-            view.isHidden = viewIndex != index
-        }
-
-        // Keep each page's state when switching; reload only when its URL changed in Preferences.
         let webpage = configurationManager.webpages[index]
-        if loadedURLs[index] != webpage.url, let url = URL(string: webpage.url) {
-            loadedURLs[index] = webpage.url
-            webView.load(URLRequest(url: url))
+        if let url = URL(string: webpage.url) {
+            let request = URLRequest(url: url)
+            webView.load(request)
         }
-        view.window?.makeFirstResponder(webView)
 
         // Update the radio button states
         for (buttonIndex, button) in radioButtons.enumerated() {
@@ -820,7 +792,7 @@ class WebViewController: NSViewController {
 
 extension WebViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard webView === self.webView else { return }
+        // Handle page load completion if needed
 
         // Get the title of the page if available
         if let title = webView.title, !title.isEmpty {
