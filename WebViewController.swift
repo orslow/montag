@@ -152,7 +152,9 @@ class WebViewController: NSViewController {
         // Add configuration button
         let configButton = NSButton(frame: .zero)
         configButton.translatesAutoresizingMaskIntoConstraints = false
-        configButton.title = "⚙️"
+        configButton.title = ""
+        configButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Preferences")
+        configButton.imagePosition = .imageOnly
         configButton.bezelStyle = .rounded
         configButton.target = self
         configButton.action = #selector(openPreferences(_:))
