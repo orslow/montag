@@ -256,25 +256,6 @@ class WebViewController: NSViewController {
         }
     }
 
-    func focusFirstTextbox() {
-        webView.evaluateJavaScript("""
-            (function() {
-                // Find the first input field that can accept text
-                var inputs = document.querySelectorAll('input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], input:not([type]), textarea');
-
-                // Focus the first visible and enabled input
-                for (var i = 0; i < inputs.length; i++) {
-                    var input = inputs[i];
-                    if (input.offsetParent !== null && !input.disabled && !input.readOnly) {
-                        input.focus();
-                        return true;
-                    }
-                }
-                return false;
-            })();
-        """, completionHandler: nil)
-    }
-    
     private func setupShortcuts() {
         // Track keyboard events
         
@@ -803,9 +784,6 @@ extension WebViewController: WKNavigationDelegate {
             // Update window title if needed
             view.window?.title = title
         }
-
-        // Focus the first text input field on the page
-        focusFirstTextbox()
     }
     
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
